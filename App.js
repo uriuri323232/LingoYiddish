@@ -26,8 +26,8 @@ const GEN = { d: 'דער', f: 'די', n: 'דאָס' };
 const COL = ['#5B8DEF', '#E07A5F', '#3FA67A', '#9B6BCE', '#E0A100', '#2BA3B8'];
 const ACCENTS = ['#F2A900', '#2BA3B8', '#9B6BCE', '#E07A5F'];
 const THEMES = {
-  light: { bg: '#F4F6FB', card: '#FFFFFF', ink: '#1B2A41', soft: '#5B6B82', ok: '#2E7D5B', bad: '#B23A48', head: '#1B2A41', back: '#1B2A41', line: '#E3E8F2' },
-  dark: { bg: '#0B1220', card: '#16213A', ink: '#EEF2F9', soft: '#9AA9C0', ok: '#3FA67A', bad: '#D1566A', head: '#070C16', back: '#22314E', line: '#26354F' },
+  light: { bg: '#F7F3EA', card: '#FFFFFF', ink: '#1F2340', soft: '#6B6F8D', ok: '#1F9D6B', bad: '#D64545', head: '#3B4CCA', back: '#3B4CCA', line: '#E8E1CF' },
+  dark: { bg: '#121528', card: '#1E2240', ink: '#F1EFE6', soft: '#9AA0C6', ok: '#3FBF8A', bad: '#E5646E', head: '#0C0F1F', back: '#3A3F7A', line: '#2D3260' },
 };
 TouchableOpacity.defaultProps = { ...(TouchableOpacity.defaultProps || {}), activeOpacity: 0.72 };
 const greet = () => { const h = new Date().getHours(); return h < 5 ? 'לילה טוב' : h < 12 ? 'בוקר טוב' : h < 17 ? 'צהריים טובים' : h < 21 ? 'ערב טוב' : 'לילה טוב'; };
@@ -45,7 +45,10 @@ const lat = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
 const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
 const judge = (inp, w) => { const a = lat(inp); if (!a) return null; const alts = w.t.split('/').map(lat).filter(Boolean); if (alts.includes(a)) return 'ok'; if (alts.some((b) => b.length >= 5 && lev(a, b) <= 1)) return 'near'; return 'bad'; };
 const lvlInfo = (xp = 0) => { const lvl = Math.floor(Math.sqrt(xp / 25)) + 1; const lo = 25 * (lvl - 1) ** 2, hi = 25 * lvl ** 2; return { lvl, pct: (xp - lo) / (hi - lo), to: hi - xp, title: LEVELS[Math.min(Math.floor((lvl - 1) / 2), LEVELS.length - 1)] }; };
-const poolOf = (cat, S) =>
+const LV = [{ k: 0, n: 'כל הרמות', i: '🌐' }, { k: 1, n: 'רמה 1 · מתחילים', i: '🌱' }, { k: 2, n: 'רמה 2 · בינוני', i: '🌿' }, { k: 3, n: 'רמה 3 · מתקדמים', i: '🌳' }];
+const poolOf = (cat, S) => lvF(S, poolAll(cat, S));
+const lvF = (S, arr) => (S.lv ? arr.filter((w) => w.l === S.lv) : arr);
+const poolAll = (cat, S) =>
   cat === 'all' ? DATA : cat === 'fav' ? DATA.filter((w) => S.fav[w.id]) : cat === 'weak' ? DATA.filter((w) => S.weak[w.id]) : cat === 'todo' ? DATA.filter((w) => !S.learned[w.id])
     : cat === 'due' ? [...DATA.filter((w) => isDue(S, w.id)), ...DATA.filter((w) => isNew(S, w.id)).slice(0, 5)] : (BYCAT[cat] || []);
 const mkOpts = (w, hard) => {
@@ -135,7 +138,7 @@ function Home({ pick, go }) {
   const td = S.day === new Date().toDateString() ? S.today : 0;
   const goal = S.goal || 10;
   const dueN = useMemo(() => DATA.filter((w) => isDue(S, w.id)).length, [S.srs]);
-  const catStats = useMemo(() => TOPICS.map((c) => { const p = BYCAT[c.k] || []; return [p.length, p.filter((w) => S.learned[w.id]).length]; }), [S.learned]);
+  const catStats = useMemo(() => TOPICS.map((c) => { const p = lvF(S, BYCAT[c.k] || []); return [p.length, p.filter((w) => S.learned[w.id]).length]; }), [S.learned, S.lv]);
   const weakN = Object.keys(S.weak).length;
   const L = lvlInfo(S.xp);
   const week = [...Array(7)].map((_, i) => { const d = dayNo() - (6 - i); return { v: (S.hist || {})[d] || 0, l: DAYS[new Date(d * 864e5 + 432e5).getUTCDay()] }; });
@@ -177,6 +180,12 @@ function Home({ pick, go }) {
         <Btn label={`🧠 חזרה חכמה${dueN ? ` (${dueN})` : ''}`} alt onPress={() => go('due', 'cards')} />
         {weakN > 0 && <Btn label={`🔁 טעויות (${weakN})`} alt onPress={() => go('weak', 'cards')} />}
       </View>
+
+      <Text style={[st.h1, { marginTop: 14 }]}>רמת קושי</Text>
+      <View style={st.row}>
+        {LV.map((x) => <Chip key={x.k} on={(S.lv || 0) === x.k} label={`${x.i} ${x.n}`} onPress={() => setS((s) => ({ ...s, lv: x.k }))} />)}
+      </View>
+      <Text style={st.sub}>{(S.lv ? DATA.filter((w) => w.l === S.lv) : DATA).length} מילים ברמה שנבחרה</Text>
 
       <Text style={[st.h1, { marginTop: 14 }]}>תרגול לפי קבוצה</Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
@@ -631,7 +640,7 @@ function More() {
 const mk = (t, f) => ({
   ...StyleSheet.create({
     root: { flex: 1, backgroundColor: t.bg },
-    head: { backgroundColor: t.head, paddingTop: (StatusBar.currentHeight || 24) + 8, paddingBottom: 16, alignItems: 'center', borderBottomLeftRadius: 30, borderBottomRightRadius: 30, elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
+    head: { backgroundColor: t.head, paddingTop: (StatusBar.currentHeight || 24) + 8, paddingBottom: 16, alignItems: 'center', borderBottomLeftRadius: 36, borderBottomRightRadius: 36, elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
     strip: { height: 5, width: 44, borderRadius: 3, marginBottom: 8 },
     title: { color: '#fff', fontSize: 23 * Math.min(f, 1.1), fontWeight: '800', letterSpacing: 0.3 },
     credit: { color: t.gold, marginTop: 2, fontSize: 12.5 * Math.min(f, 1.1), fontWeight: '700' },
@@ -640,13 +649,13 @@ const mk = (t, f) => ({
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 18 },
     h1: { fontSize: 20 * f, fontWeight: '800', color: t.ink, textAlign: 'center', marginVertical: 10 },
     sub: { color: t.soft, fontSize: 13 * f, textAlign: 'center', marginVertical: 5 },
-    card: { backgroundColor: t.card, borderRadius: 24, padding: 18, marginBottom: 14, borderWidth: 1, borderColor: t.line, elevation: 3, shadowColor: '#1B2A41', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+    card: { backgroundColor: t.card, borderRadius: 28, padding: 20, marginBottom: 16, borderWidth: 1, borderColor: t.line, elevation: 3, shadowColor: '#1B2A41', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
     bar: { alignSelf: 'stretch', height: 8, borderRadius: 4, backgroundColor: t.line, overflow: 'hidden', marginTop: 4 },
     fill: { height: 8, backgroundColor: t.ok, borderRadius: 4 },
     grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-    cat: { width: '48%', backgroundColor: t.card, borderRadius: 22, padding: 16, marginBottom: 12, alignItems: 'center', borderWidth: 1, borderColor: t.line, elevation: 3, shadowColor: '#1B2A41', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } },
-    emoji: { fontSize: 28 }, catName: { fontSize: 15 * f, fontWeight: '700', color: t.ink, marginTop: 4, textAlign: 'center' },
-    cardBox: { width: 330, maxWidth: '100%', marginVertical: 10 },
+    cat: { width: '48%', backgroundColor: t.card, borderRadius: 26, padding: 18, marginBottom: 14, alignItems: 'center', borderWidth: 1, borderColor: t.line, elevation: 3, shadowColor: '#1B2A41', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } },
+    emoji: { fontSize: 34 }, catName: { fontSize: 15 * f, fontWeight: '700', color: t.ink, marginTop: 4, textAlign: 'center' },
+    cardBox: { width: 340, maxWidth: '100%', marginVertical: 10 },
     cardsPage: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 14, paddingBottom: 22 },
     prog: { width: 330, maxWidth: '100%' },
     tools: { flexDirection: 'row', gap: 5, width: 330, maxWidth: '100%', marginTop: 2 },
@@ -663,7 +672,7 @@ const mk = (t, f) => ({
     wbar: { width: 14, backgroundColor: t.ok, borderRadius: 7 }, wl: { fontSize: 11, color: t.soft, marginTop: 3 },
     face: { position: 'absolute', width: '100%', height: '100%', backgroundColor: t.card, borderRadius: 30, alignItems: 'center', justifyContent: 'center', backfaceVisibility: 'hidden', elevation: 5, padding: 14 },
     back: { backgroundColor: t.back },
-    big: { fontSize: 36 * f, fontWeight: '800', color: t.ink, textAlign: 'center', writingDirection: 'rtl', marginVertical: 4 },
+    big: { fontSize: 44 * f, fontWeight: '800', color: t.ink, textAlign: 'center', writingDirection: 'rtl', marginVertical: 4 },
     hebBig: { fontSize: 24 * f, color: t.ink, textAlign: 'center', marginVertical: 8, fontWeight: '600' },
     tag: { position: 'absolute', top: 14, color: t.soft, fontSize: 12 * f, backgroundColor: t.bg, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, overflow: 'hidden' },
     tag2: { color: t.soft, fontSize: 12 * f, backgroundColor: t.bg, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, overflow: 'hidden', marginBottom: 6 },
@@ -679,10 +688,10 @@ const mk = (t, f) => ({
     row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginVertical: 6 },
     chip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20, backgroundColor: t.card, borderWidth: 1, borderColor: t.line },
     chipOn: { backgroundColor: t.gold, borderColor: t.gold }, chipT: { color: t.ink, fontSize: 14 * f }, chipTOn: { color: '#1B2A41', fontWeight: '800' },
-    btn: { backgroundColor: t.gold, paddingVertical: 13, paddingHorizontal: 26, borderRadius: 18, marginTop: 14, alignSelf: 'center', elevation: 3, shadowColor: t.gold, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
+    btn: { backgroundColor: t.gold, paddingVertical: 16, paddingHorizontal: 32, borderRadius: 22, marginTop: 16, alignSelf: 'center', elevation: 3, shadowColor: t.gold, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
     btnAlt: { backgroundColor: t.card, borderWidth: 1.5, borderColor: t.gold, elevation: 0, shadowOpacity: 0 },
     btnT: { fontSize: 16 * f, fontWeight: '800', color: '#1B2A41', textAlign: 'center' }, btnAltT: { color: t.ink },
-    opt: { backgroundColor: t.card, borderRadius: 18, padding: 16, marginTop: 10, borderWidth: 1.5, borderColor: t.line, elevation: 1 },
+    opt: { backgroundColor: t.card, borderRadius: 20, padding: 18, marginTop: 10, borderWidth: 1.5, borderColor: t.line, elevation: 1 },
     optT: { fontSize: 18 * f, color: t.ink, textAlign: 'center' },
     input: { backgroundColor: t.card, color: t.ink, margin: 16, padding: 15, borderRadius: 20, fontSize: 16 * f, textAlign: 'right', borderWidth: 1, borderColor: t.line },
     item: { backgroundColor: t.card, borderRadius: 18, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: t.line, flexDirection: 'row', alignItems: 'center' },
@@ -756,9 +765,9 @@ export default function App() {
         <View style={st.head}><Text style={st.title}>יידיש אָפליין</Text><Text style={st.credit}>בשיתוף: יהודי לא פשוט @ מתמחים טופ</Text>{tab !== 'home' && tab !== 'more' && tab !== 'search' && <Text style={st.headSub}>{cur.i} {cur.n} · {pool.length} מילים</Text>}</View>
         <View style={{ flex: 1 }}>
           {tab === 'home' && <Home pick={(k) => { setCat(k); setTab('cards'); }} go={(k, t2) => { setCat(k); setTab(t2); }} />}
-          {tab === 'cards' && <Cards key={cat} pool={pool} />}
-          {tab === 'quiz' && <Quiz key={cat} pool={pool} />}
-          {tab === 'match' && <Match key={cat} pool={pool} />}
+          {tab === 'cards' && <Cards key={cat + '|' + (S.lv || 0)} pool={pool} />}
+          {tab === 'quiz' && <Quiz key={cat + '|' + (S.lv || 0)} pool={pool} />}
+          {tab === 'match' && <Match key={cat + '|' + (S.lv || 0)} pool={pool} />}
           {tab === 'search' && <Search />}
           {tab === 'more' && <More />}
         </View>
