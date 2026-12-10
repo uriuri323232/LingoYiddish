@@ -23,11 +23,11 @@ const TOPICS = [
 ];
 const CATS = [...SPECIAL, ...TOPICS];
 const GEN = { d: 'דער', f: 'די', n: 'דאָס' };
-const COL = ['#5B8DEF', '#E07A5F', '#3FA67A', '#9B6BCE', '#E0A100', '#2BA3B8'];
-const ACCENTS = ['#F2A900', '#2BA3B8', '#9B6BCE', '#E07A5F'];
+const COL = ['#4F46E5', '#EC4899', '#FB923C', '#14B8A6', '#22C55E', '#0EA5E9', '#7C3AED', '#F43F5E'];
+const ACCENTS = ['#F59E0B', '#14B8A6', '#7C3AED', '#EC4899'];
 const THEMES = {
-  light: { bg: '#F7F3EA', card: '#FFFFFF', ink: '#1F2340', soft: '#6B6F8D', ok: '#1F9D6B', bad: '#D64545', head: '#3B4CCA', back: '#3B4CCA', line: '#E8E1CF' },
-  dark: { bg: '#121528', card: '#1E2240', ink: '#F1EFE6', soft: '#9AA0C6', ok: '#3FBF8A', bad: '#E5646E', head: '#0C0F1F', back: '#3A3F7A', line: '#2D3260' },
+  light: { bg: '#F6F6FB', card: '#FFFFFF', ink: '#111827', soft: '#52525B', ok: '#16A34A', bad: '#DC2626', head: '#4F46E5', back: '#4F46E5', line: '#D9D9E8' },
+  dark: { bg: '#0E0F1C', card: '#181A2E', ink: '#F3F4F6', soft: '#B4B7CC', ok: '#4ADE80', bad: '#F87171', head: '#1E1B4B', back: '#3730A3', line: '#34364F' },
 };
 TouchableOpacity.defaultProps = { ...(TouchableOpacity.defaultProps || {}), activeOpacity: 0.72 };
 const greet = () => { const h = new Date().getHours(); return h < 5 ? 'לילה טוב' : h < 12 ? 'בוקר טוב' : h < 17 ? 'צהריים טובים' : h < 21 ? 'ערב טוב' : 'לילה טוב'; };
@@ -41,6 +41,8 @@ const norm = (s) => s.normalize('NFD').replace(/[\u0591-\u05C7]/g, '').replace(/
 const dayNo = () => Math.floor((Date.now() - new Date().getTimezoneOffset() * 6e4) / 864e5);
 const isDue = (S, id) => !!(S.srs && S.srs[id] && S.srs[id][1] <= dayNo());
 const isNew = (S, id) => !(S.srs && S.srs[id]);
+const mastery = (S, id) => { if (S.weak && S.weak[id]) return 'hard'; if (S.learned && S.learned[id]) return 'learned'; if (S.srs && S.srs[id]) return 'learning'; return 'new'; };
+const MST = [['all', 'כל הרמות'], ['new', 'חדשות'], ['hard', 'קשות'], ['learning', 'בלמידה'], ['learned', 'נלמדו']];
 const lat = (s) => s.toLowerCase().replace(/[^a-z]/g, '');
 const lev = (a, b) => { const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]); for (let j = 1; j <= b.length; j++) d[0][j] = j; for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); return d[a.length][b.length]; };
 const judge = (inp, w) => { const a = lat(inp); if (!a) return null; const alts = w.t.split('/').map(lat).filter(Boolean); if (alts.includes(a)) return 'ok'; if (alts.some((b) => b.length >= 5 && lev(a, b) <= 1)) return 'near'; return 'bad'; };
@@ -86,7 +88,7 @@ const Btn = ({ label, onPress, alt, grow, off }) => { const { st } = useApp(); r
   <TouchableOpacity disabled={off} style={[st.btn, alt && st.btnAlt, grow && { flex: 1, paddingHorizontal: 8, marginTop: 6 }, off && { opacity: 0.35 }]} onPress={onPress}><Text style={[st.btnT, alt && st.btnAltT]}>{label}</Text></TouchableOpacity>); };
 const Tool = ({ icon, label, on, onPress }) => { const { st } = useApp(); return (
   <TouchableOpacity accessibilityLabel={label} onPress={onPress} style={[st.tool, on && st.toolOn]}>
-    <Text style={st.toolI}>{icon}</Text><Text style={[st.toolT, on && { color: '#1B2A41', fontWeight: '700' }]} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
+    <Text style={st.toolI}>{icon}</Text><Text style={[st.toolT, on && { color: '#1F2937', fontWeight: '700' }]} numberOfLines={1} adjustsFontSizeToFit>{label}</Text>
   </TouchableOpacity>); };
 const Empty = ({ msg }) => { const { st } = useApp(); return <View style={st.center}><Text style={st.sub}>{msg || 'אין מילים בקטגוריה הזו. בחרו קטגוריה אחרת.'}</Text></View>; };
 const Bar = ({ pct, color }) => { const { st } = useApp(); return <View style={st.bar}><View style={[st.fill, color && { backgroundColor: color }, { width: `${Math.max(0, Math.min(100, pct * 100))}%` }]} /></View>; };
@@ -132,7 +134,7 @@ function WordModal({ w, onClose }) {
 
 /* ───────────── בית ───────────── */
 function Home({ pick, go }) {
-  const { st, S, openWord } = useApp();
+  const { st, S, setS, openWord } = useApp();
   const wod = DATA[dayNo() % DATA.length];
   const done = useMemo(() => DATA.filter((w) => S.learned[w.id]).length, [S.learned]);
   const td = S.day === new Date().toDateString() ? S.today : 0;
@@ -179,6 +181,7 @@ function Home({ pick, go }) {
       <View style={st.row}>
         <Btn label={`🧠 חזרה חכמה${dueN ? ` (${dueN})` : ''}`} alt onPress={() => go('due', 'cards')} />
         {weakN > 0 && <Btn label={`🔁 טעויות (${weakN})`} alt onPress={() => go('weak', 'cards')} />}
+        <Btn label="📊 התקדמות" alt onPress={() => go('all', 'stats')} />
       </View>
 
       <Text style={[st.h1, { marginTop: 14 }]}>רמת קושי</Text>
@@ -198,10 +201,10 @@ function Home({ pick, go }) {
           const [n, l] = catStats[ix];
           return (
             <TouchableOpacity key={c.k} style={st.cat} onPress={() => pick(c.k)}>
-              <View style={[st.strip, { backgroundColor: COL[ix % 6] }]} /><Text style={st.emoji}>{c.i}</Text>
+              <View style={[st.strip, { backgroundColor: COL[ix % 8] }]} /><Text style={st.emoji}>{c.i}</Text>
               <Text style={st.catName}>{c.n}</Text>
               <Text style={st.sub}>{l}/{n}</Text>
-              <Bar pct={n ? l / n : 0} color={COL[ix % 6]} />
+              <Bar pct={n ? l / n : 0} color={COL[ix % 8]} />
             </TouchableOpacity>
           );
         })}
@@ -215,7 +218,8 @@ function Home({ pick, go }) {
 function Cards({ pool }) {
   const { st, S, toggle, rate, openWord } = useApp();
   const { height } = useWindowDimensions();
-  const [list, setList] = useState(pool);
+  const mkList = (p) => { let b = S.skipLearned ? p.filter((x) => !S.learned[x.id]) : p; if (!b.length) b = p; return b.slice(0, S.learnLen || 20); };
+  const [list, setList] = useState(() => mkList(pool));
   const [shuf, setShuf] = useState(false);
   const [rev, setRev] = useState(false);
   const [i, setI] = useState(0);
@@ -244,7 +248,7 @@ function Cards({ pool }) {
         {ses.miss.map((w) => <TouchableOpacity key={w.id} style={st.card} onPress={() => openWord(w)}><Text style={st.itemY}>{w.y}</Text><Text style={st.tr}>{w.t} · {w.h}</Text></TouchableOpacity>)}
         <View style={st.row}>
           {ses.miss.length > 0 && <Btn label="🔁 רק הטעויות" onPress={() => reset(shuffle(ses.miss))} />}
-          <Btn alt label="סבב חדש" onPress={() => reset(shuf ? shuffle(pool) : pool)} />
+          <Btn alt label="סבב חדש" onPress={() => reset(mkList(shuf ? shuffle(pool) : pool))} />
         </View>
       </ScrollView>
     );
@@ -256,7 +260,7 @@ function Cards({ pool }) {
     setSes((s) => ({ k: s.k + (ok ? 1 : 0), u: s.u + (ok ? 0 : 1), miss: ok ? s.miss : [...s.miss, w] }));
     if (i + 1 >= list.length) setFin(true); else go(1);
   };
-  const mix = () => { setShuf(!shuf); reset(!shuf ? shuffle(pool) : pool); };
+  const mix = () => { setShuf(!shuf); reset(mkList(!shuf ? shuffle(pool) : pool)); };
   const onlyNew = () => reset(list.filter((x) => !S.learned[x.id]).length ? list.filter((x) => !S.learned[x.id]) : list);
   const rot = (o) => ({ transform: [{ perspective: 1000 }, { rotateY: a.interpolate({ inputRange: [0, 180], outputRange: o }) }] });
   const cardH = Math.max(230, Math.min(330, height * 0.36));
@@ -310,7 +314,8 @@ function Quiz({ pool }) {
   const [ph, setPh] = useState('setup');
   const [mode, setMode] = useState('mc');
   const [dir, setDir] = useState('yh');
-  const [cnt, setCnt] = useState(10);
+  const [cnt, setCnt] = useState(S.quizLen || 10);
+  const [src, setSrc] = useState('cur');
   const [hard, setHard] = useState(false);
   const [qs, setQs] = useState([]);
   const [n, setN] = useState(0);
@@ -332,10 +337,17 @@ function Quiz({ pool }) {
   }, [ph, sprint]);
   useEffect(() => { if (ph === 'play' && sprint && left <= 0) finish(); }, [left]);
   if (!pool.length) return <Empty />;
-  const mkQ = (w) => ({ w, d: dir === 'mix' ? (Math.random() < 0.5 ? 'yh' : 'hy') : dir, opts: mode === 'type' ? null : mkOpts(w, hard) });
+  const qPool = src === 'weak' ? DATA.filter((x) => S.weak[x.id]) : src === 'fav' ? DATA.filter((x) => S.fav[x.id]) : pool;
+  const mkQ = (w) => {
+    const m = mode === 'mixed' ? ['mc', 'type', 'tf'][Math.floor(Math.random() * 3)] : sprint ? 'mc' : mode;
+    const q = { w, m, d: dir === 'mix' ? (Math.random() < 0.5 ? 'yh' : 'hy') : dir, opts: m === 'mc' ? mkOpts(w, hard) : null };
+    if (m === 'tf') { const other = shuffle(DATA.filter((x) => x.id !== w.id && x.h !== w.h))[0]; q.tfOk = Math.random() < 0.5; q.tfShow = q.tfOk ? w : other; }
+    return q;
+  };
   const start = () => {
-    let base = shuffle(pool);
-    if (sprint) { while (base.length < 120) base = base.concat(shuffle(pool)); } else base = base.slice(0, cnt);
+    if (!qPool.length) { Alert.alert('אין מילים', src === 'weak' ? 'עוד אין מילים קשות. טעויות בחידונים יופיעו כאן.' : 'עוד אין מועדפים.'); return; }
+    let base = shuffle(qPool);
+    if (sprint) { while (base.length < 120) base = base.concat(shuffle(qPool)); } else base = base.slice(0, cnt);
     setQs(base.map(mkQ));
     R.current = { sc: 0, tot: 0, best: 0, run: 0 };
     setN(0); setScore(0); setRun(0); setWrong([]); setSel(null); setRes(null); setTxt(''); setHint(false); setLeft(60); setEarned(0); setPh('play');
@@ -378,9 +390,11 @@ function Quiz({ pool }) {
         <View style={st.row}>
           <Chip on={mode === 'mc'} label="🔘 בחירה" onPress={() => setMode('mc')} />
           <Chip on={mode === 'type'} label="⌨️ הקלדה" onPress={() => setMode('type')} />
+          <Chip on={mode === 'tf'} label="✔️ נכון/לא נכון" onPress={() => setMode('tf')} />
+          <Chip on={mode === 'mixed'} label="🎲 מעורב" onPress={() => setMode('mixed')} />
           <Chip on={mode === 'sprint'} label="⏱️ ספרינט 60 שניות" onPress={() => setMode('sprint')} />
         </View>
-        {mode === 'type' ? <Text style={st.sub}>תראו מילה בעברית ותקלידו את התעתיק הלועזי של היידיש (למשל: gut morgn).</Text> : (
+        {mode === 'tf' ? null : mode === 'type' ? <Text style={st.sub}>תראו מילה בעברית ותקלידו את התעתיק הלועזי של היידיש (למשל: gut morgn).</Text> : (
           <>
             <Text style={st.sub}>כיוון</Text>
             <View style={st.row}>
@@ -390,9 +404,15 @@ function Quiz({ pool }) {
             </View>
           </>
         )}
+        <Text style={st.sub}>מקור המילים</Text>
+        <View style={st.row}>
+          <Chip on={src === 'cur'} label="הקבוצה הנוכחית" onPress={() => setSrc('cur')} />
+          <Chip on={src === 'weak'} label={`🔁 מילים קשות (${Object.keys(S.weak).length})`} onPress={() => setSrc('weak')} />
+          <Chip on={src === 'fav'} label={`⭐ מועדפים (${Object.keys(S.fav).length})`} onPress={() => setSrc('fav')} />
+        </View>
         {!sprint && (<><Text style={st.sub}>מספר שאלות</Text><View style={st.row}>{[5, 10, 20, 30].map((c) => <Chip key={c} on={cnt === c} label={String(c)} onPress={() => setCnt(c)} />)}</View></>)}
-        {mode !== 'type' && (<><Text style={st.sub}>רמת קושי</Text><View style={st.row}><Chip on={!hard} label="רגיל" onPress={() => setHard(false)} /><Chip on={hard} label="קשה (מאותה קטגוריה)" onPress={() => setHard(true)} /></View></>)}
-        <Text style={st.sub}>{pool.length} מילים בקבוצה הנוכחית</Text>
+        {(mode === 'mc' || mode === 'mixed' || sprint) && (<><Text style={st.sub}>רמת קושי</Text><View style={st.row}><Chip on={!hard} label="רגיל" onPress={() => setHard(false)} /><Chip on={hard} label="קשה (מאותה קטגוריה)" onPress={() => setHard(true)} /></View></>)}
+        <Text style={st.sub}>{qPool.length} מילים במקור שנבחר</Text>
         <Btn label="התחלה" onPress={start} />
       </ScrollView>
     );
@@ -413,7 +433,7 @@ function Quiz({ pool }) {
   }
 
   const head = sprint ? `⏱️ ${Math.max(left, 0)} · ✓ ${score}` : `שאלה ${n + 1} מתוך ${qs.length} · ניקוד ${score} · רצף ${run}`;
-  if (mode === 'type')
+  if (q.m === 'type')
     return (
       <ScrollView contentContainerStyle={st.pad} keyboardShouldPersistTaps="handled">
         <Text style={st.sub}>{head}</Text>
@@ -431,6 +451,31 @@ function Quiz({ pool }) {
         {!res ? (<View style={st.row}><Btn label="בדיקה" onPress={check} /><Btn alt label="💡 רמז" onPress={() => setHint(true)} /></View>) : <Btn label={n + 1 === qs.length ? 'סיום' : 'הבא'} onPress={advance} />}
       </ScrollView>
     );
+
+  if (q.m === 'tf') {
+    const answerTF = (yes) => { if (sel) return; const ok = yes === q.tfOk; setSel({ id: ok ? 'ok' : 'bad' }); record(ok, q.w); };
+    return (
+      <ScrollView contentContainerStyle={st.pad}>
+        <Text style={st.sub}>{head}</Text>
+        <Bar pct={(n + (sel ? 1 : 0)) / qs.length} color={st.gold} />
+        <Text style={st.sub}>האם התרגום נכון?</Text>
+        <Text style={st.big}>{q.w.y}</Text>
+        {!S.hideTr && <Text style={st.tr}>{q.w.t}</Text>}
+        <Text style={st.hebBig}>= {q.tfShow.h}</Text>
+        <View style={st.row}>
+          <TouchableOpacity disabled={!!sel} onPress={() => answerTF(true)} style={[st.opt, { flex: 1 }, sel && q.tfOk && { backgroundColor: st.okC }]}><Text style={[st.optT, sel && q.tfOk && { color: '#fff' }]}>✔️ נכון</Text></TouchableOpacity>
+          <TouchableOpacity disabled={!!sel} onPress={() => answerTF(false)} style={[st.opt, { flex: 1 }, sel && !q.tfOk && { backgroundColor: st.okC }]}><Text style={[st.optT, sel && !q.tfOk && { color: '#fff' }]}>❌ לא נכון</Text></TouchableOpacity>
+        </View>
+        {sel && (
+          <View style={st.card}>
+            <Text style={[st.h1, { color: sel.id === 'ok' ? st.okC : st.badC, marginTop: 0 }]}>{sel.id === 'ok' ? 'נכון! ✓' : 'לא בדיוק'}</Text>
+            <Text style={st.exY}>{q.w.y} ({q.w.t}) = {q.w.h}</Text>
+          </View>
+        )}
+        {sel && <Btn label={n + 1 === qs.length ? 'סיום' : 'הבא'} onPress={advance} />}
+      </ScrollView>
+    );
+  }
 
   return (
     <ScrollView contentContainerStyle={st.pad}>
@@ -494,7 +539,7 @@ function Match({ pool }) {
     const on = a && a.side === side && a.w.id === w.id;
     return (
       <TouchableOpacity key={side + w.id} onPress={() => tap(side, w)} style={[st.opt, { opacity: done[w.id] ? 0.3 : 1 }, on && { backgroundColor: st.gold }, bad === w.id && { backgroundColor: st.badC }]}>
-        <Text style={[st.optT, on && { color: '#1B2A41' }]}>{side === 'y' ? w.y : w.h}</Text>
+        <Text style={[st.optT, on && { color: '#1F2937' }]}>{side === 'y' ? w.y : w.h}</Text>
       </TouchableOpacity>
     );
   };
@@ -522,14 +567,14 @@ function Search() {
   const k = norm(useDeferredValue(q));
   const res = useMemo(() => {
     let b = fc === 'all' ? DATA : DATA.filter((w) => w.c === fc);
-    if (fs === 'learned') b = b.filter((w) => S.learned[w.id]); else if (fs === 'new') b = b.filter((w) => !S.learned[w.id]); else if (fs === 'fav') b = b.filter((w) => S.fav[w.id]);
+    if (fs === 'fav') b = b.filter((w) => S.fav[w.id]); else if (fs !== 'all') b = b.filter((w) => mastery(S, w.id) === fs);
     return k ? b.filter((w) => norm(w.y).includes(k) || norm(w.h).includes(k) || w.t.toLowerCase().includes(k) || (w.e && norm(w.e).includes(k))) : b;
-  }, [k, fc, fs, S.learned, S.fav]);
+  }, [k, fc, fs, S.learned, S.fav, S.weak, S.srs]);
   return (
     <View style={{ flex: 1 }}>
       <TextInput style={st.input} value={q} onChangeText={setQ} placeholder="חיפוש ביידיש, בעברית או בתעתיק" placeholderTextColor={st.softC} textAlign="right" />
       <View style={{ height: 46 }}><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 8 }}>
-        {[['all', 'הכול'], ['new', 'לא נלמדו'], ['learned', 'נלמדו'], ['fav', '⭐ מועדפים']].map(([x, l]) => <Chip key={x} on={fs === x} label={l} onPress={() => setFs(x)} />)}
+        {[...MST, ['fav', '⭐ מועדפים']].map(([x, l]) => <Chip key={x} on={fs === x} label={l} onPress={() => setFs(x)} />)}
       </ScrollView></View>
       <View style={{ height: 46 }}><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 8 }}>
         <Chip on={fc === 'all'} label="📚 כל הקטגוריות" onPress={() => setFc('all')} />
@@ -554,6 +599,71 @@ function Search() {
   );
 }
 
+/* ───────────── התקדמות ───────────── */
+function Stats({ go }) {
+  const { st, S, openWord } = useApp();
+  const { played, correct, total, streak } = S.stats;
+  const L = lvlInfo(S.xp);
+  const counts = useMemo(() => { const c = { new: 0, hard: 0, learning: 0, learned: 0 }; DATA.forEach((w) => { c[mastery(S, w.id)] += 1; }); return c; }, [S.learned, S.weak, S.srs]);
+  const hard = useMemo(() => DATA.filter((w) => S.weak[w.id]), [S.weak]);
+  const td = S.day === new Date().toDateString() ? S.today : 0;
+  const goal = S.goal || 10;
+  const pct = DATA.length ? Math.round((counts.learned * 100) / DATA.length) : 0;
+  const week = [...Array(7)].map((_, i) => { const d = dayNo() - (6 - i); return { v: (S.hist || {})[d] || 0, l: DAYS[new Date(d * 864e5 + 432e5).getUTCDay()] }; });
+  const mx = Math.max(10, ...week.map((x) => x.v));
+  const MC = { new: '#94A3B8', hard: st.badC, learning: st.gold, learned: st.okC };
+  return (
+    <ScrollView contentContainerStyle={st.pad}>
+      <View style={[st.card, { backgroundColor: st.heroC, borderColor: st.heroC }]}>
+        <Text style={[st.big, { color: '#fff' }]}>{pct}%</Text>
+        <Text style={[st.h1, { color: '#fff', marginVertical: 2 }]}>{counts.learned} מילים נלמדו</Text>
+        <Text style={[st.sub, { color: '#E0E7FF' }]}>מתוך {DATA.length} במאגר · 🔥 רצף {S.streakDays || 1}</Text>
+      </View>
+      <View style={st.pills}>
+        <View style={st.pill}><Text style={st.pillN}>{total ? Math.round((correct / total) * 100) : 0}%</Text><Text style={st.pillL}>דיוק בחידונים</Text></View>
+        <View style={st.pill}><Text style={st.pillN}>{Math.min(td, goal)}/{goal}</Text><Text style={st.pillL}>יעד יומי</Text></View>
+        <View style={st.pill}><Text style={st.pillN}>{played}</Text><Text style={st.pillL}>חידונים</Text></View>
+      </View>
+      <View style={st.card}>
+        <Text style={st.h1}>7 ימים אחרונים</Text>
+        <View style={st.week}>
+          {week.map((x, i) => (
+            <View key={i} style={st.wcol}>
+              <View style={st.wbarBg}><View style={[st.wbar, { height: `${Math.max(x.v ? 8 : 0, (x.v / mx) * 100)}%` }, i === 6 && { backgroundColor: st.gold }]} /></View>
+              <Text style={st.wl}>{x.l}</Text>
+            </View>
+          ))}
+        </View>
+      </View>
+      <View style={st.card}>
+        <Text style={st.h1}>רמת שליטה</Text>
+        {[['new', 'חדשות'], ['hard', 'קשות'], ['learning', 'בלמידה'], ['learned', 'נלמדו']].map(([k, n]) => (
+          <View key={k} style={{ marginVertical: 5 }}>
+            <View style={st.spread}><Text style={st.stat}>{n}</Text><Text style={st.stat}>{counts[k]}</Text></View>
+            <Bar pct={counts[k] / DATA.length} color={MC[k]} />
+          </View>
+        ))}
+        <Text style={[st.sub, { marginTop: 8 }]}>שיא רצף הצלחות: {streak} · שיא ספרינט: {S.bestSprint || 0} · {S.xp || 0} נק׳ (רמה {L.lvl})</Text>
+      </View>
+      <View style={st.card}>
+        <Text style={st.h1}>לפי קטגוריה</Text>
+        {TOPICS.map((c, ix) => { const p = BYCAT[c.k] || []; const l = p.filter((w) => S.learned[w.id]).length; return (
+          <View key={c.k} style={{ marginVertical: 5 }}>
+            <View style={st.spread}><Text style={st.stat}>{c.i} {c.n}</Text><Text style={st.sub}>{l}/{p.length}</Text></View>
+            <Bar pct={p.length ? l / p.length : 0} color={COL[ix % 8]} />
+          </View>); })}
+      </View>
+      {hard.length > 0 && (
+        <View style={st.card}>
+          <Text style={st.h1}>המילים הקשות שלי ({hard.length})</Text>
+          {hard.slice(0, 8).map((w) => <TouchableOpacity key={w.id} style={st.hardRow} onPress={() => openWord(w)}><Text style={st.itemY}>{w.y}</Text><Text style={st.sub}>{w.t} · {w.h}</Text></TouchableOpacity>)}
+          <Btn label="תרגל אותן עכשיו" onPress={() => go('weak', 'cards')} />
+        </View>
+      )}
+    </ScrollView>
+  );
+}
+
 /* ───────────── עוד ───────────── */
 function More() {
   const { st, S, setS } = useApp();
@@ -566,7 +676,7 @@ function More() {
     { text: 'ביטול', style: 'cancel' },
     { text: 'מחיקה', style: 'destructive', onPress: () => setS((s) => ({ ...s, learned: {}, fav: {}, weak: {}, srs: {}, today: 0, xp: 0, hist: {}, bestMatch: {}, bestSprint: 0, stats: { played: 0, correct: 0, total: 0, streak: 0, perfect: 0 } })) },
   ]);
-  const exportP = () => Share.share({ message: JSON.stringify({ learned: S.learned, fav: S.fav, weak: S.weak, srs: S.srs || {}, stats: S.stats, goal: S.goal, xp: S.xp || 0, hist: S.hist || {} }) });
+  const exportP = () => Share.share({ message: JSON.stringify({ learned: S.learned, fav: S.fav, weak: S.weak, srs: S.srs || {}, stats: S.stats, goal: S.goal, xp: S.xp || 0, hist: S.hist || {}, learnLen: S.learnLen, quizLen: S.quizLen, skipLearned: S.skipLearned }) });
   const importP = () => {
     try {
       const p = JSON.parse(imp);
@@ -576,6 +686,8 @@ function More() {
       if (p.stats && ['played', 'correct', 'total', 'streak'].every((k) => Number.isFinite(p.stats[k]))) ok.stats = { perfect: 0, ...p.stats };
       if (Number.isFinite(p.goal)) ok.goal = p.goal;
       if (Number.isFinite(p.xp)) ok.xp = p.xp;
+      ['learnLen', 'quizLen'].forEach((k) => { if (Number.isFinite(p[k])) ok[k] = p[k]; });
+      if (typeof p.skipLearned === 'boolean') ok.skipLearned = p.skipLearned;
       setS((s) => ({ ...s, ...ok })); setImp(''); Alert.alert('בוצע', 'ההתקדמות שוחזרה.');
     } catch (e) { Alert.alert('שגיאה', 'קוד הגיבוי אינו תקין.'); }
   };
@@ -612,7 +724,14 @@ function More() {
       <View style={st.card}>
         <Text style={st.h1}>למידה</Text>
         <Text style={st.sub}>יעד יומי (מילים)</Text>
-        <View style={st.row}>{[5, 10, 20, 30].map((g) => <Chip key={g} on={(S.goal || 10) === g} label={String(g)} onPress={() => set({ goal: g })} />)}</View>
+        <View style={st.row}>{[5, 10, 20, 30, 50, 100].map((g) => <Chip key={g} on={(S.goal || 10) === g} label={String(g)} onPress={() => set({ goal: g })} />)}</View>
+        <Text style={st.sub}>כרטיסיות בכל סבב לימוד</Text>
+        <View style={st.row}>{[10, 20, 30, 50].map((g) => <Chip key={g} on={(S.learnLen || 20) === g} label={String(g)} onPress={() => set({ learnLen: g })} />)}</View>
+        <Text style={st.sub}>שאלות בכל חידון</Text>
+        <View style={st.row}>{[5, 10, 20, 30].map((g) => <Chip key={g} on={(S.quizLen || 10) === g} label={String(g)} onPress={() => set({ quizLen: g })} />)}</View>
+        <View style={st.row}>
+          <Chip on={!!S.skipLearned} label={S.skipLearned ? 'מדלג על מילים שנלמדו' : 'לדלג על מילים שנלמדו'} onPress={() => set({ skipLearned: !S.skipLearned })} />
+        </View>
         <View style={st.row}>
           <Chip on={!S.hideTr} label={S.hideTr ? 'תעתיק מוסתר' : 'תעתיק מוצג'} onPress={() => set({ hideTr: !S.hideTr })} />
           <Chip on={S.ex !== false} label={S.ex === false ? 'דוגמאות מוסתרות' : 'דוגמאות מוצגות'} onPress={() => set({ ex: S.ex === false })} />
@@ -649,11 +768,11 @@ const mk = (t, f) => ({
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 18 },
     h1: { fontSize: 20 * f, fontWeight: '800', color: t.ink, textAlign: 'center', marginVertical: 10 },
     sub: { color: t.soft, fontSize: 13 * f, textAlign: 'center', marginVertical: 5 },
-    card: { backgroundColor: t.card, borderRadius: 28, padding: 20, marginBottom: 16, borderWidth: 1, borderColor: t.line, elevation: 3, shadowColor: '#1B2A41', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
+    card: { backgroundColor: t.card, borderRadius: 28, padding: 20, marginBottom: 16, borderWidth: 1, borderColor: t.line, elevation: 3, shadowColor: '#1F2937', shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
     bar: { alignSelf: 'stretch', height: 8, borderRadius: 4, backgroundColor: t.line, overflow: 'hidden', marginTop: 4 },
     fill: { height: 8, backgroundColor: t.ok, borderRadius: 4 },
     grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
-    cat: { width: '48%', backgroundColor: t.card, borderRadius: 26, padding: 18, marginBottom: 14, alignItems: 'center', borderWidth: 1, borderColor: t.line, elevation: 3, shadowColor: '#1B2A41', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } },
+    cat: { width: '48%', backgroundColor: t.card, borderRadius: 26, padding: 18, marginBottom: 14, alignItems: 'center', borderWidth: 1, borderColor: t.line, elevation: 3, shadowColor: '#1F2937', shadowOpacity: 0.08, shadowRadius: 10, shadowOffset: { width: 0, height: 3 } },
     emoji: { fontSize: 34 }, catName: { fontSize: 15 * f, fontWeight: '700', color: t.ink, marginTop: 4, textAlign: 'center' },
     cardBox: { width: 340, maxWidth: '100%', marginVertical: 10 },
     cardsPage: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', padding: 14, paddingBottom: 22 },
@@ -676,7 +795,7 @@ const mk = (t, f) => ({
     hebBig: { fontSize: 24 * f, color: t.ink, textAlign: 'center', marginVertical: 8, fontWeight: '600' },
     tag: { position: 'absolute', top: 14, color: t.soft, fontSize: 12 * f, backgroundColor: t.bg, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, overflow: 'hidden' },
     tag2: { color: t.soft, fontSize: 12 * f, backgroundColor: t.bg, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 10, overflow: 'hidden', marginBottom: 6 },
-    gen: { fontSize: 12 * f, color: '#1B2A41', backgroundColor: t.gold, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 9, overflow: 'hidden', fontWeight: '700', marginRight: 6, marginTop: 6 },
+    gen: { fontSize: 12 * f, color: '#1F2937', backgroundColor: t.gold, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 9, overflow: 'hidden', fontWeight: '700', marginRight: 6, marginTop: 6 },
     rowC: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
     tr: { fontSize: 18 * f, color: t.soft, marginTop: 6, textAlign: 'center' },
     note: { fontSize: 13 * f, color: t.soft, textAlign: 'center', marginTop: 6, paddingHorizontal: 8 },
@@ -687,10 +806,10 @@ const mk = (t, f) => ({
     sheet: { backgroundColor: t.card, borderRadius: 28, padding: 18, maxHeight: '88%' },
     row: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, marginVertical: 6 },
     chip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 20, backgroundColor: t.card, borderWidth: 1, borderColor: t.line },
-    chipOn: { backgroundColor: t.gold, borderColor: t.gold }, chipT: { color: t.ink, fontSize: 14 * f }, chipTOn: { color: '#1B2A41', fontWeight: '800' },
+    chipOn: { backgroundColor: t.gold, borderColor: t.gold }, chipT: { color: t.ink, fontSize: 14 * f }, chipTOn: { color: '#1F2937', fontWeight: '800' },
     btn: { backgroundColor: t.gold, paddingVertical: 16, paddingHorizontal: 32, borderRadius: 22, marginTop: 16, alignSelf: 'center', elevation: 3, shadowColor: t.gold, shadowOpacity: 0.35, shadowRadius: 8, shadowOffset: { width: 0, height: 3 } },
     btnAlt: { backgroundColor: t.card, borderWidth: 1.5, borderColor: t.gold, elevation: 0, shadowOpacity: 0 },
-    btnT: { fontSize: 16 * f, fontWeight: '800', color: '#1B2A41', textAlign: 'center' }, btnAltT: { color: t.ink },
+    btnT: { fontSize: 16 * f, fontWeight: '800', color: '#1F2937', textAlign: 'center' }, btnAltT: { color: t.ink },
     opt: { backgroundColor: t.card, borderRadius: 20, padding: 18, marginTop: 10, borderWidth: 1.5, borderColor: t.line, elevation: 1 },
     optT: { fontSize: 18 * f, color: t.ink, textAlign: 'center' },
     input: { backgroundColor: t.card, color: t.ink, margin: 16, padding: 15, borderRadius: 20, fontSize: 16 * f, textAlign: 'right', borderWidth: 1, borderColor: t.line },
@@ -702,13 +821,15 @@ const mk = (t, f) => ({
     achN: { fontSize: 15 * f, fontWeight: '700', color: t.ink, textAlign: 'right' }, achD: { fontSize: 12.5 * f, color: t.soft, textAlign: 'right' },
     tabs: { flexDirection: 'row', backgroundColor: t.card, paddingVertical: 6, paddingHorizontal: 4, marginHorizontal: 10, marginBottom: 10, marginTop: 4, borderRadius: 28, borderWidth: 1, borderColor: t.line, elevation: 10, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: { width: 0, height: -2 } },
     tab: { flex: 1, alignItems: 'center', paddingVertical: 4, paddingHorizontal: 1 }, tabPill: { backgroundColor: t.gold + '33', borderRadius: 20, marginHorizontal: 1 }, tabI: { fontSize: 20 },
+    spread: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    hardRow: { alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.line },
     hello: { fontSize: 22 * f, fontWeight: '800', color: t.ink, textAlign: 'right', marginBottom: 12, marginTop: 2 },
     tabT: { fontSize: 11.5, color: t.soft, maxWidth: '100%' }, tabOn: { color: t.ink, fontWeight: '800' },
   }),
-  gold: t.gold, okC: t.ok, badC: t.bad, softC: t.soft,
+  gold: t.gold, heroC: t.head === '#1E1B4B' ? '#3730A3' : '#4F46E5', okC: t.ok, badC: t.bad, softC: t.soft,
 });
 
-const TABS = [['home', '🏠', 'בית'], ['cards', '🃏', 'כרטיסיות'], ['quiz', '🎯', 'חידון'], ['match', '🧩', 'זיווג'], ['search', '🔍', 'חיפוש'], ['more', '⚙️', 'עוד']];
+const TABS = [['home', '🏠', 'בית'], ['cards', '🃏', 'כרטיסיות'], ['quiz', '🎯', 'חידון'], ['match', '🧩', 'זיווג'], ['search', '🔍', 'חיפוש'], ['stats', '📊', 'התקדמות'], ['more', '⚙️', 'הגדרות']];
 const INIT = { learned: {}, fav: {}, weak: {}, day: '', today: 0, accent: 0, theme: 'auto', scale: 1, srs: {}, xp: 0, hist: {}, bestMatch: {}, stats: { played: 0, correct: 0, total: 0, streak: 0, perfect: 0 } };
 
 export default function App() {
@@ -762,13 +883,14 @@ export default function App() {
     <Ctx.Provider value={{ st, S, setS, toggle, rate, addXp, buzz, openWord: setMw }}>
       <SafeAreaView style={st.root}>
         <StatusBar barStyle="light-content" backgroundColor={t.head} />
-        <View style={st.head}><Text style={st.title}>יידיש אָפליין</Text><Text style={st.credit}>בשיתוף: יהודי לא פשוט @ מתמחים טופ</Text>{tab !== 'home' && tab !== 'more' && tab !== 'search' && <Text style={st.headSub}>{cur.i} {cur.n} · {pool.length} מילים</Text>}</View>
+        <View style={st.head}><Text style={st.title}>יידיש אָפליין</Text><Text style={st.credit}>בשיתוף: יהודי לא פשוט @ מתמחים טופ</Text>{tab !== 'home' && tab !== 'more' && tab !== 'search' && tab !== 'stats' && <Text style={st.headSub}>{cur.i} {cur.n} · {pool.length} מילים</Text>}</View>
         <View style={{ flex: 1 }}>
           {tab === 'home' && <Home pick={(k) => { setCat(k); setTab('cards'); }} go={(k, t2) => { setCat(k); setTab(t2); }} />}
           {tab === 'cards' && <Cards key={cat + '|' + (S.lv || 0)} pool={pool} />}
           {tab === 'quiz' && <Quiz key={cat + '|' + (S.lv || 0)} pool={pool} />}
           {tab === 'match' && <Match key={cat + '|' + (S.lv || 0)} pool={pool} />}
           {tab === 'search' && <Search />}
+          {tab === 'stats' && <Stats go={(k, t2) => { setCat(k); setTab(t2); }} />}
           {tab === 'more' && <More />}
         </View>
         {!kb && <View style={st.tabs}>
