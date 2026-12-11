@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect, useMemo, useCallback, useDeferredValue, createContext, useContext } from 'react';
 import { View, Text, TouchableOpacity, Animated, TextInput, FlatList, StyleSheet, SafeAreaView, ScrollView, StatusBar, Alert, Share, BackHandler, Keyboard, Modal, Vibration, useColorScheme, useWindowDimensions, AppState } from 'react-native';
 import * as FS from 'expo-file-system';
+import { LinearGradient } from 'expo-linear-gradient';
 import RAW from './vocabulary.json';
 
 /* ───────────── נתונים ───────────── */
@@ -22,6 +23,11 @@ const TOPICS = [
   { k: 'work', n: 'עבודה וכסף', i: '💼' }, { k: 'basics', n: 'מילות יסוד ודקדוק', i: '🔤' }, { k: 'body', n: 'גוף ובריאות', i: '🩺' },
 ];
 const CATS = [...SPECIAL, ...TOPICS];
+const GRADS = [['#4F46E5', '#7C3AED'], ['#EC4899', '#F43F5E'], ['#FB923C', '#EF4444'], ['#14B8A6', '#0EA5E9'], ['#22C55E', '#059669'], ['#0EA5E9', '#2563EB'], ['#8B5CF6', '#D946EF'], ['#F43F5E', '#FB7185'], ['#D97706', '#92400E'], ['#06B6D4', '#6366F1']];
+const catIx = (k) => Math.max(0, TOPICS.findIndex((c) => c.k === k));
+const gradOf = (k) => (k === 'all' ? GRADS[0] : k === 'todo' ? ['#0D9488', '#115E59'] : k === 'fav' ? ['#F43F5E', '#FB7185'] : k === 'weak' ? ['#EF4444', '#F97316'] : k === 'due' ? ['#6366F1', '#3B82F6'] : GRADS[catIx(k) % GRADS.length]);
+const emojiOf = (k) => (CATS.find((c) => c.k === k) || { i: '📖' }).i;
+const TOP = StatusBar.currentHeight || 24;
 const GEN = { d: 'דער', f: 'די', n: 'דאָס' };
 const COL = ['#4F46E5', '#EC4899', '#FB923C', '#14B8A6', '#22C55E', '#0EA5E9', '#7C3AED', '#F43F5E'];
 const ACCENTS = ['#F59E0B', '#14B8A6', '#7C3AED', '#EC4899'];
@@ -92,6 +98,23 @@ const Tool = ({ icon, label, on, onPress }) => { const { st } = useApp(); return
   </TouchableOpacity>); };
 const Empty = ({ msg }) => { const { st } = useApp(); return <View style={st.center}><Text style={st.sub}>{msg || 'אין מילים בקטגוריה הזו. בחרו קטגוריה אחרת.'}</Text></View>; };
 const Bar = ({ pct, color }) => { const { st } = useApp(); return <View style={st.bar}><View style={[st.fill, color && { backgroundColor: color }, { width: `${Math.max(0, Math.min(100, pct * 100))}%` }]} /></View>; };
+const TabHeader = ({ title }) => { const { st } = useApp(); return <Text style={st.tabHdr}>{title}</Text>; };
+const SubBar = ({ title, sub, onBack }) => { const { st } = useApp(); return (
+  <View style={st.subBar}>
+    <TouchableOpacity accessibilityLabel="חזרה" onPress={onBack} style={st.backBtn}><Text style={st.backI}>→</Text></TouchableOpacity>
+    <View style={{ flex: 1 }}><Text style={st.subTitle} numberOfLines={1}>{title}</Text>{!!sub && <Text style={st.subSub}>{sub}</Text>}</View>
+  </View>); };
+const LevelDot = ({ m }) => { const { st } = useApp(); return <View style={[st.dot, { backgroundColor: m === 'hard' ? st.badC : m === 'learning' ? '#F59E0B' : m === 'learned' ? st.okC : st.lineC }]} />; };
+const WordRow = ({ w }) => { const { st, S, toggle, openWord } = useApp(); const fav = !!S.fav[w.id]; return (
+  <TouchableOpacity style={st.wrow} onPress={() => openWord(w)}>
+    <LinearGradient colors={gradOf(w.c)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.wIcon}><Text style={{ fontSize: 20 }}>{emojiOf(w.c)}</Text></LinearGradient>
+    <View style={{ flex: 1, marginHorizontal: 12 }}>
+      <View style={st.rowC}><GenTag g={w.g} /><Text style={st.wY} numberOfLines={1}>{w.y}</Text><LevelDot m={mastery(S, w.id)} /></View>
+      <Text style={st.wT}>{w.t}</Text><Text style={st.wH} numberOfLines={2}>{w.h}</Text>
+      <Text style={st.wC}>{emojiOf(w.c)} {(CATS.find((c) => c.k === w.c) || { n: '' }).n}</Text>
+    </View>
+    <TouchableOpacity onPress={() => toggle('fav', w.id)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Text style={st.heart}>{fav ? '❤️' : '🤍'}</Text></TouchableOpacity>
+  </TouchableOpacity>); };
 const GenTag = ({ g }) => { const { st } = useApp(); return g ? <Text style={st.gen}>{GEN[g]}</Text> : null; };
 
 function WordModal({ w, onClose }) {
@@ -133,84 +156,129 @@ function WordModal({ w, onClose }) {
 }
 
 /* ───────────── בית ───────────── */
-function Home({ pick, go }) {
-  const { st, S, setS, openWord } = useApp();
+function Home({ cat, setCat, go }) {
+  const { st, S, setS, openWord, toggle } = useApp();
   const wod = DATA[dayNo() % DATA.length];
   const done = useMemo(() => DATA.filter((w) => S.learned[w.id]).length, [S.learned]);
   const td = S.day === new Date().toDateString() ? S.today : 0;
   const goal = S.goal || 10;
   const dueN = useMemo(() => DATA.filter((w) => isDue(S, w.id)).length, [S.srs]);
-  const catStats = useMemo(() => TOPICS.map((c) => { const p = lvF(S, BYCAT[c.k] || []); return [p.length, p.filter((w) => S.learned[w.id]).length]; }), [S.learned, S.lv]);
+  const TILES = useMemo(() => [...SPECIAL.slice(0, 3), ...TOPICS], []);
+  const tileStats = useMemo(() => TILES.map((c) => { const p = lvF(S, poolAll(c.k, S)); return [p.length, p.filter((w) => S.learned[w.id]).length]; }), [S.learned, S.lv, S.fav]);
   const weakN = Object.keys(S.weak).length;
-  const L = lvlInfo(S.xp);
-  const week = [...Array(7)].map((_, i) => { const d = dayNo() - (6 - i); return { v: (S.hist || {})[d] || 0, l: DAYS[new Date(d * 864e5 + 432e5).getUTCDay()] }; });
-  const mx = Math.max(10, ...week.map((x) => x.v));
+  const week = [...Array(7)].map((_, i) => { const d = dayNo() - (6 - i); return { v: (S.hist || {})[d] || 0, l: DAYS[new Date(d * 864e5 + 432e5).getUTCDay()], today: i === 6 }; });
+  const cur = CATS.find((c) => c.k === cat) || CATS[0];
+  const curPool = useMemo(() => poolOf(cat, S), [cat, S.lv, S.learned, S.fav, S.weak, S.srs]);
+  const curDone = curPool.filter((w) => S.learned[w.id]).length;
+  const goalDone = td >= goal;
   return (
-    <ScrollView contentContainerStyle={st.pad}>
-      <Text style={st.hello}>{greet()} 👋</Text>
-      <TouchableOpacity activeOpacity={0.9} onPress={() => openWord(wod)} style={[st.card, { borderTopWidth: 4, borderTopColor: st.gold }]}>
-        <Text style={st.sub}>✨ המילה של היום</Text>
-        <Text style={st.big}>{wod.y}</Text>
-        <Text style={st.tr}>{wod.t} · {wod.h}</Text>
-        {!!wod.e && <Text style={[st.sub, { marginTop: 8 }]}>{wod.e}</Text>}
-      </TouchableOpacity>
-
-      <View style={st.card}>
-        <View style={st.lvlRow}>
-          <Text style={st.lvlN}>רמה {L.lvl} · {L.title}</Text>
-          <Text style={st.sub}>{S.xp || 0} נק׳ · עוד {L.to} לרמה הבאה</Text>
+    <ScrollView contentContainerStyle={{ paddingBottom: 28 }} showsVerticalScrollIndicator={false}>
+      <LinearGradient colors={['#4F46E5', '#7C3AED']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.hHead}>
+        <View style={st.hCircA} /><View style={st.hCircB} />
+        <View style={st.spread}>
+          <View style={{ flex: 1 }}>
+            <Text style={st.hGreet}>{greet()} 👋</Text>
+            <Text style={st.hTitle}>יידיש אָפליין</Text>
+          </View>
+          <TouchableOpacity accessibilityLabel="הגדרות" onPress={() => go(cat, 'more')} style={st.hGear}><Text style={{ fontSize: 22 }}>⚙️</Text></TouchableOpacity>
         </View>
-        <Bar pct={L.pct} color={st.gold} />
-        <View style={[st.pills, { marginTop: 12 }]}>
-          <View style={st.pill}><Text style={st.pillN}>{done}</Text><Text style={st.pillL}>נלמדו מתוך {DATA.length}</Text></View>
-          <View style={st.pill}><Text style={st.pillN}>{Math.min(td, goal)}/{goal}{td >= goal ? ' 🎉' : ''}</Text><Text style={st.pillL}>יעד יומי</Text></View>
-          <View style={st.pill}><Text style={st.pillN}>🔥 {S.streakDays || 1}</Text><Text style={st.pillL}>ימים ברצף</Text></View>
+        <View style={[st.spread, { marginTop: 16, gap: 12 }]}>
+          <View style={[st.hGlass, { flex: 1, flexDirection: 'row', alignItems: 'center' }]}>
+            <View style={[st.hRing, goalDone && { borderColor: '#F59E0B' }]}><Text style={st.hRingN}>{td}</Text></View>
+            <View style={{ marginHorizontal: 12, flex: 1 }}>
+              <Text style={st.hBold}>יעד יומי{goalDone ? ' 🎉' : ''}</Text>
+              <Text style={st.hSoft}>{td} מתוך {goal}</Text>
+              <View style={st.hTrack}><View style={[st.hFill, { width: `${Math.min(100, (td / goal) * 100)}%` }]} /></View>
+            </View>
+          </View>
+          <View style={[st.hGlass, { alignItems: 'center', paddingHorizontal: 20 }]}>
+            <Text style={{ fontSize: 26 }}>🔥</Text><Text style={st.hStreak}>{S.streakDays || 1}</Text><Text style={st.hSoft}>ימים</Text>
+          </View>
         </View>
-        <Bar pct={done / DATA.length} />
-        <View style={st.week}>
+        <View style={[st.spread, { marginTop: 16 }]}>
           {week.map((x, i) => (
-            <View key={i} style={st.wcol}>
-              <View style={st.wbarBg}><View style={[st.wbar, { height: `${Math.max(x.v ? 8 : 0, (x.v / mx) * 100)}%` }, i === 6 && { backgroundColor: st.gold }]} /></View>
-              <Text style={st.wl}>{x.l}</Text>
+            <View key={i} style={{ alignItems: 'center', gap: 4 }}>
+              <Text style={[st.hSoft, x.today && { color: '#fff', fontWeight: '800' }]}>{x.l}</Text>
+              <View style={[st.hDay, x.v > 0 && { backgroundColor: '#fff' }, x.today && { borderWidth: 2, borderColor: '#F59E0B' }]}>{x.v > 0 && <Text style={{ color: '#4F46E5', fontWeight: '800' }}>✓</Text>}</View>
             </View>
           ))}
         </View>
-      </View>
+        <View style={[st.hTrack, { marginTop: 16, height: 8 }]}><View style={[st.hFill, { height: 8, width: `${(done / DATA.length) * 100}%` }]} /></View>
+        <Text style={[st.hSoft, { marginTop: 6, textAlign: 'right' }]}>{done} מתוך {DATA.length} מילים נלמדו</Text>
+      </LinearGradient>
 
-      <View style={st.row}><Btn label="▶ המשך ללמוד" onPress={() => go('todo', 'cards')} /><Btn label="🎯 חידון מהיר" alt onPress={() => go('all', 'quiz')} /></View>
-      <View style={st.row}>
-        <Btn label={`🧠 חזרה חכמה${dueN ? ` (${dueN})` : ''}`} alt onPress={() => go('due', 'cards')} />
-        {weakN > 0 && <Btn label={`🔁 טעויות (${weakN})`} alt onPress={() => go('weak', 'cards')} />}
-        <Btn label="📊 התקדמות" alt onPress={() => go('all', 'stats')} />
-      </View>
+      <LinearGradient colors={gradOf(cat)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.start}>
+        <Text style={st.startBg}>{cur.i}</Text>
+        <Text style={st.hSoft}>ממשיכים ללמוד</Text>
+        <Text style={st.startT}>{cur.i} {cur.n}</Text>
+        <Text style={st.startS}>{curPool.length} מילים · {curDone} נלמדו</Text>
+        <View style={[st.row, { justifyContent: 'flex-start', marginTop: 10 }]}>
+          <TouchableOpacity style={st.startBtn} onPress={() => go(cat, 'cards')}><Text style={st.startBtnT}>🃏 לימוד</Text></TouchableOpacity>
+          <TouchableOpacity style={[st.startBtn, st.startBtnAlt]} onPress={() => go(cat, 'quiz')}><Text style={[st.startBtnT, { color: '#fff' }]}>🎯 חידון</Text></TouchableOpacity>
+          <TouchableOpacity style={[st.startBtn, st.startBtnAlt]} onPress={() => go(cat, 'match')}><Text style={[st.startBtnT, { color: '#fff' }]}>🧩 זיווג</Text></TouchableOpacity>
+        </View>
+      </LinearGradient>
 
-      <Text style={[st.h1, { marginTop: 14 }]}>רמת קושי</Text>
-      <View style={st.row}>
-        {LV.map((x) => <Chip key={x.k} on={(S.lv || 0) === x.k} label={`${x.i} ${x.n}`} onPress={() => setS((s) => ({ ...s, lv: x.k }))} />)}
-      </View>
-      <Text style={st.sub}>{(S.lv ? DATA.filter((w) => w.l === S.lv) : DATA).length} מילים ברמה שנבחרה</Text>
+      {weakN > 0 && (
+        <TouchableOpacity style={[st.bannerCard, { backgroundColor: st.dk ? '#78350F' : '#FEF3C7' }]} onPress={() => go('weak', 'cards')}>
+          <View style={[st.bannerI, { backgroundColor: '#F59E0B' }]}><Text style={{ fontSize: 22 }}>💪</Text></View>
+          <View style={{ flex: 1, marginHorizontal: 14 }}><Text style={[st.hBold, { color: st.dk ? '#FEF3C7' : '#78350F', textAlign: 'right' }]}>חיזוק מילים קשות</Text><Text style={{ color: st.dk ? '#FEF3C7' : '#78350F', textAlign: 'right', fontSize: 13 }}>{weakN} מילים מחכות לחזרה</Text></View>
+          <Text style={{ fontSize: 18, color: st.dk ? '#FEF3C7' : '#78350F' }}>◀</Text>
+        </TouchableOpacity>
+      )}
+      <TouchableOpacity style={[st.bannerCard, { backgroundColor: st.dk ? '#3730A3' : '#E0E7FF' }]} onPress={() => go('due', 'cards')}>
+        <View style={[st.bannerI, { backgroundColor: '#6366F1' }]}><Text style={{ fontSize: 22 }}>🧠</Text></View>
+        <View style={{ flex: 1, marginHorizontal: 14 }}><Text style={[st.hBold, { color: st.dk ? '#E0E7FF' : '#1E1B4B', textAlign: 'right' }]}>חזרה חכמה</Text><Text style={{ color: st.dk ? '#E0E7FF' : '#1E1B4B', textAlign: 'right', fontSize: 13 }}>{dueN ? `${dueN} מילים הגיע זמנן לחזרה` : 'אין כרגע מילים לחזרה · נלמד מילים חדשות'}</Text></View>
+        <Text style={{ fontSize: 18, color: st.dk ? '#E0E7FF' : '#1E1B4B' }}>◀</Text>
+      </TouchableOpacity>
 
-      <Text style={[st.h1, { marginTop: 14 }]}>תרגול לפי קבוצה</Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
-        {SPECIAL.map((c) => <Chip key={c.k} label={`${c.i} ${c.n}`} onPress={() => pick(c.k)} />)}
+      <TouchableOpacity activeOpacity={0.9} onPress={() => openWord(wod)} style={[st.wodCard]}>
+        <View style={{ flex: 1, alignItems: 'flex-end' }}>
+          <Text style={st.wodLbl}>✨ המילה היומית</Text>
+          <Text style={st.wodY}>{wod.y}</Text>
+          <Text style={st.wodH}>{wod.t} · {wod.h}</Text>
+        </View>
+        <TouchableOpacity onPress={() => toggle('fav', wod.id)} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}><Text style={st.heart}>{S.fav[wod.id] ? '❤️' : '🤍'}</Text></TouchableOpacity>
+      </TouchableOpacity>
+
+      <Text style={st.secT}>רמת קושי</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}>
+        {LV.map((x) => <Chip key={x.k} on={(S.lv || 0) === x.k} label={`${x.i} ${x.n}`} onPress={() => setS((q) => ({ ...q, lv: x.k }))} />)}
       </ScrollView>
 
-      <Text style={[st.h1, { marginTop: 10 }]}>קטגוריות</Text>
-      <View style={st.grid}>
-        {TOPICS.map((c, ix) => {
-          const [n, l] = catStats[ix];
+      <Text style={st.secT}>קטגוריות</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 6, gap: 12 }}>
+        {TILES.map((c, ix) => {
+          const [n, l] = tileStats[ix]; const sel = cat === c.k;
           return (
-            <TouchableOpacity key={c.k} style={st.cat} onPress={() => pick(c.k)}>
-              <View style={[st.strip, { backgroundColor: COL[ix % 8] }]} /><Text style={st.emoji}>{c.i}</Text>
-              <Text style={st.catName}>{c.n}</Text>
-              <Text style={st.sub}>{l}/{n}</Text>
-              <Bar pct={n ? l / n : 0} color={COL[ix % 8]} />
+            <TouchableOpacity key={c.k} activeOpacity={0.85} onPress={() => setCat(c.k)} style={[st.tile, { transform: [{ scale: sel ? 1 : 0.95 }] }, sel && st.tileSel]}>
+              <LinearGradient colors={gradOf(c.k)} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={st.tileIn}>
+                <View style={st.spread}><Text style={{ fontSize: 32 }}>{c.i}</Text>{sel && <Text style={{ color: '#fff', fontSize: 20 }}>✔</Text>}</View>
+                <View>
+                  <Text style={st.tileN} numberOfLines={1}>{c.n}</Text>
+                  <Text style={st.tileS}>{l}/{n} נלמדו</Text>
+                  <View style={st.tileTrack}><View style={[st.hFill, { height: 5, width: `${n ? (l / n) * 100 : 0}%` }]} /></View>
+                </View>
+              </LinearGradient>
             </TouchableOpacity>
           );
         })}
-      </View>
+      </ScrollView>
       <Text style={{ textAlign: 'center', fontSize: 10, color: st.softC, opacity: 0.7, marginTop: 18, marginBottom: 6 }}>קרדיט: יהודי לא פשוט @ מתמחים טופ</Text>
     </ScrollView>
+  );
+}
+
+function Favs({ go }) {
+  const { st, S } = useApp();
+  const fav = useMemo(() => DATA.filter((w) => S.fav[w.id]), [S.fav]);
+  if (!fav.length) return <View style={{ flex: 1 }}><TabHeader title="מועדפים" /><View style={st.center}><Text style={{ fontSize: 56 }}>🤍</Text><Text style={st.h1}>עדיין אין מועדפים</Text><Text style={st.sub}>סמנו מילים בלב, בכרטיסיות או בחיפוש, והן יופיעו כאן</Text></View></View>;
+  return (
+    <View style={{ flex: 1 }}>
+      <TabHeader title="מועדפים" />
+      <TouchableOpacity style={st.favBtn} onPress={() => go('fav', 'cards')}><Text style={st.favBtnT}>🃏 תרגול {fav.length} מועדפים</Text></TouchableOpacity>
+      <FlatList data={fav} keyExtractor={(w) => w.id} contentContainerStyle={{ padding: 16, gap: 8 }} initialNumToRender={14} maxToRenderPerBatch={16} windowSize={7} renderItem={({ item }) => <WordRow w={item} />} />
+    </View>
   );
 }
 
@@ -572,7 +640,8 @@ function Search() {
   }, [k, fc, fs, S.learned, S.fav, S.weak, S.srs]);
   return (
     <View style={{ flex: 1 }}>
-      <TextInput style={st.input} value={q} onChangeText={setQ} placeholder="חיפוש ביידיש, בעברית או בתעתיק" placeholderTextColor={st.softC} textAlign="right" />
+      <TabHeader title="חיפוש" />
+      <TextInput style={[st.input, { marginTop: 0 }]} value={q} onChangeText={setQ} placeholder="חיפוש ביידיש, בעברית או בתעתיק" placeholderTextColor={st.softC} textAlign="right" />
       <View style={{ height: 46 }}><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 8 }}>
         {[...MST, ['fav', '⭐ מועדפים']].map(([x, l]) => <Chip key={x} on={fs === x} label={l} onPress={() => setFs(x)} />)}
       </ScrollView></View>
@@ -581,20 +650,9 @@ function Search() {
         {TOPICS.map((c) => <Chip key={c.k} on={fc === c.k} label={c.i + ' ' + c.n} onPress={() => setFc(c.k)} />)}
       </ScrollView></View>
       <Text style={st.sub}>{res.length} תוצאות</Text>
-      <FlatList data={res} keyExtractor={(w) => w.id} contentContainerStyle={{ padding: 16 }} keyboardShouldPersistTaps="handled" initialNumToRender={14} maxToRenderPerBatch={16} windowSize={7} removeClippedSubviews
+      <FlatList data={res} keyExtractor={(w) => w.id} contentContainerStyle={{ padding: 16, gap: 8 }} keyboardShouldPersistTaps="handled" initialNumToRender={14} maxToRenderPerBatch={16} windowSize={7} removeClippedSubviews
         ListEmptyComponent={<Text style={st.sub}>לא נמצאו תוצאות. נסו מילה אחרת.</Text>}
-        renderItem={({ item }) => (
-          <TouchableOpacity style={st.item} onPress={() => openWord(item)}>
-            <View style={{ flex: 1, alignItems: 'flex-end' }}>
-              <View style={st.rowC}><GenTag g={item.g} /><Text style={st.itemY}>{item.y}</Text></View>
-              <Text style={st.tr}>{item.t}</Text><Text style={st.itemH}>{item.h}</Text>
-            </View>
-            <View>
-              <TouchableOpacity onPress={() => toggle('fav', item.id)}><Text style={st.ico}>{S.fav[item.id] ? '⭐' : '☆'}</Text></TouchableOpacity>
-              <TouchableOpacity onPress={() => toggle('learned', item.id)}><Text style={st.ico}>{S.learned[item.id] ? '✅' : '⬜'}</Text></TouchableOpacity>
-            </View>
-          </TouchableOpacity>
-        )} />
+        renderItem={({ item }) => <WordRow w={item} />} />
     </View>
   );
 }
@@ -756,7 +814,7 @@ function More() {
 }
 
 /* ───────────── עיצוב ───────────── */
-const mk = (t, f) => ({
+const mk = (t, f) => { const dk = t.head === '#1E1B4B'; return ({
   ...StyleSheet.create({
     root: { flex: 1, backgroundColor: t.bg },
     head: { backgroundColor: t.head, paddingTop: (StatusBar.currentHeight || 24) + 8, paddingBottom: 16, alignItems: 'center', borderBottomLeftRadius: 36, borderBottomRightRadius: 36, elevation: 6, shadowColor: '#000', shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 4 } },
@@ -819,17 +877,46 @@ const mk = (t, f) => ({
     stat: { fontSize: 16 * f, color: t.ink, textAlign: 'right', marginVertical: 3 },
     achRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }, achI: { fontSize: 26, marginHorizontal: 10 },
     achN: { fontSize: 15 * f, fontWeight: '700', color: t.ink, textAlign: 'right' }, achD: { fontSize: 12.5 * f, color: t.soft, textAlign: 'right' },
-    tabs: { flexDirection: 'row', backgroundColor: t.card, paddingVertical: 6, paddingHorizontal: 4, marginHorizontal: 10, marginBottom: 10, marginTop: 4, borderRadius: 28, borderWidth: 1, borderColor: t.line, elevation: 10, shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 12, shadowOffset: { width: 0, height: -2 } },
-    tab: { flex: 1, alignItems: 'center', paddingVertical: 4, paddingHorizontal: 1 }, tabPill: { backgroundColor: t.gold + '33', borderRadius: 20, marginHorizontal: 1 }, tabI: { fontSize: 20 },
+    tabs: { flexDirection: 'row', backgroundColor: t.card, paddingTop: 8, paddingBottom: 10, paddingHorizontal: 4, borderTopWidth: 1, borderTopColor: t.line, elevation: 10 },
+    tab: { flex: 1, alignItems: 'center', paddingVertical: 4, paddingHorizontal: 1 }, tabInd: { paddingHorizontal: 20, paddingVertical: 3, borderRadius: 16 }, tabPill: { backgroundColor: dk ? '#3730A3' : '#E0E7FF' }, tabI: { fontSize: 20 },
     spread: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     hardRow: { alignItems: 'center', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: t.line },
     hello: { fontSize: 22 * f, fontWeight: '800', color: t.ink, textAlign: 'right', marginBottom: 12, marginTop: 2 },
     tabT: { fontSize: 11.5, color: t.soft, maxWidth: '100%' }, tabOn: { color: t.ink, fontWeight: '800' },
+    tabHdr: { fontSize: 24 * Math.min(f, 1.15), fontWeight: '800', color: t.ink, textAlign: 'right', paddingHorizontal: 20, paddingTop: TOP + 14, paddingBottom: 12 },
+    subBar: { flexDirection: 'row', alignItems: 'center', paddingTop: TOP + 6, paddingBottom: 8, paddingHorizontal: 8 },
+    backBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }, backI: { fontSize: 24, color: t.ink },
+    subTitle: { fontSize: 20 * Math.min(f, 1.15), fontWeight: '800', color: t.ink, textAlign: 'right' }, subSub: { fontSize: 12.5, color: t.soft, textAlign: 'right' },
+    dot: { width: 10, height: 10, borderRadius: 5, marginHorizontal: 8 },
+    wrow: { flexDirection: 'row', alignItems: 'center', backgroundColor: t.card, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 12, borderWidth: 1, borderColor: t.line, elevation: 1 },
+    wIcon: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+    wY: { fontSize: 20 * f, fontWeight: '800', color: t.ink }, wT: { fontSize: 13 * f, color: t.soft, textAlign: 'right' }, wH: { fontSize: 15 * f, color: t.soft, textAlign: 'right' },
+    wC: { fontSize: 11 * f, color: t.back === '#4F46E5' ? '#4F46E5' : '#A5B4FC', textAlign: 'right', marginTop: 2 }, heart: { fontSize: 22, padding: 4 },
+    hHead: { paddingTop: TOP + 14, paddingHorizontal: 20, paddingBottom: 20, borderBottomLeftRadius: 36, borderBottomRightRadius: 36, overflow: 'hidden', marginBottom: 20 },
+    hCircA: { position: 'absolute', width: 260, height: 260, borderRadius: 130, backgroundColor: '#FFFFFF14', top: -90, left: -80 }, hCircB: { position: 'absolute', width: 190, height: 190, borderRadius: 95, backgroundColor: '#FFFFFF10', bottom: -70, right: -50 },
+    hGreet: { color: '#FFFFFFD9', fontSize: 16 * f, textAlign: 'right' }, hTitle: { color: '#fff', fontSize: 30 * Math.min(f, 1.1), fontWeight: '800', textAlign: 'right' },
+    hGear: { width: 46, height: 46, borderRadius: 23, backgroundColor: '#FFFFFF2E', alignItems: 'center', justifyContent: 'center' },
+    hGlass: { backgroundColor: '#FFFFFF29', borderRadius: 24, padding: 14 },
+    hRing: { width: 60, height: 60, borderRadius: 30, borderWidth: 7, borderColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }, hRingN: { color: '#fff', fontSize: 18, fontWeight: '800' },
+    hBold: { color: '#fff', fontWeight: '800', fontSize: 16 * f, textAlign: 'right' }, hSoft: { color: '#FFFFFFD9', fontSize: 12.5 * f, textAlign: 'right' }, hStreak: { color: '#fff', fontSize: 22, fontWeight: '800' },
+    hTrack: { height: 6, borderRadius: 4, backgroundColor: '#FFFFFF40', overflow: 'hidden', marginTop: 6 }, hFill: { height: 6, borderRadius: 4, backgroundColor: '#F59E0B' },
+    hDay: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#FFFFFF2E', alignItems: 'center', justifyContent: 'center' },
+    start: { marginHorizontal: 16, borderRadius: 28, padding: 20, overflow: 'hidden', marginBottom: 16 },
+    startBg: { position: 'absolute', fontSize: 110, opacity: 0.22, left: 8, top: 10 }, startT: { color: '#fff', fontSize: 24 * Math.min(f, 1.1), fontWeight: '800', textAlign: 'right' }, startS: { color: '#FFFFFFE6', textAlign: 'right', fontSize: 14 * f },
+    startBtn: { backgroundColor: '#fff', paddingVertical: 12, paddingHorizontal: 18, borderRadius: 16 }, startBtnAlt: { backgroundColor: 'transparent', borderWidth: 1.5, borderColor: '#fff' }, startBtnT: { color: '#312E81', fontWeight: '800', fontSize: 15 * f },
+    bannerCard: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginBottom: 14, padding: 16, borderRadius: 20 }, bannerI: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+    wodCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: t.card, marginHorizontal: 16, marginBottom: 18, padding: 18, borderRadius: 24, borderWidth: 1, borderColor: t.line, elevation: 2 },
+    wodLbl: { color: dk ? '#A5B4FC' : '#4F46E5', fontWeight: '800', fontSize: 13 * f }, wodY: { fontSize: 32 * f, fontWeight: '800', color: t.ink, marginTop: 4 }, wodH: { fontSize: 15 * f, color: t.soft, marginTop: 2, textAlign: 'right' },
+    secT: { fontSize: 20 * f, fontWeight: '800', color: t.ink, textAlign: 'right', paddingHorizontal: 20, marginTop: 6, marginBottom: 8 },
+    tile: { width: 156, height: 132, borderRadius: 24, overflow: 'hidden' }, tileSel: { borderWidth: 3, borderColor: '#fff', elevation: 6 }, tileIn: { flex: 1, padding: 14, justifyContent: 'space-between' },
+    tileN: { color: '#fff', fontSize: 16 * Math.min(f, 1.1), fontWeight: '800', textAlign: 'right' }, tileS: { color: '#FFFFFFE6', fontSize: 12.5, textAlign: 'right', marginVertical: 3 }, tileTrack: { height: 5, borderRadius: 3, backgroundColor: '#FFFFFF4D', overflow: 'hidden' },
+    favBtn: { backgroundColor: '#4F46E5', marginHorizontal: 16, marginBottom: 6, borderRadius: 16, height: 50, alignItems: 'center', justifyContent: 'center' }, favBtnT: { color: '#fff', fontWeight: '800', fontSize: 16 * f },
   }),
-  gold: t.gold, heroC: t.head === '#1E1B4B' ? '#3730A3' : '#4F46E5', okC: t.ok, badC: t.bad, softC: t.soft,
-});
+  gold: t.gold, dk, lineC: t.line, heroC: t.head === '#1E1B4B' ? '#3730A3' : '#4F46E5', okC: t.ok, badC: t.bad, softC: t.soft,
+}); };
 
-const TABS = [['home', '🏠', 'בית'], ['cards', '🃏', 'כרטיסיות'], ['quiz', '🎯', 'חידון'], ['match', '🧩', 'זיווג'], ['search', '🔍', 'חיפוש'], ['stats', '📊', 'התקדמות'], ['more', '⚙️', 'הגדרות']];
+const TABS = [['home', '🏠', 'בית'], ['search', '🔍', 'חיפוש'], ['favs', '❤️', 'מועדפים'], ['stats', '📊', 'התקדמות']];
+const SUBT = { cards: '🃏 לימוד', quiz: '🎯 חידון', match: '🧩 זיווג', more: '⚙️ הגדרות' };
 const INIT = { learned: {}, fav: {}, weak: {}, day: '', today: 0, accent: 0, theme: 'auto', scale: 1, srs: {}, xp: 0, hist: {}, bestMatch: {}, stats: { played: 0, correct: 0, total: 0, streak: 0, perfect: 0 } };
 
 export default function App() {
@@ -840,6 +927,8 @@ export default function App() {
   const [cat, setCat] = useState('all');
   const [kb, setKb] = useState(false);
   const [mw, setMw] = useState(null);
+  const fade = useRef(new Animated.Value(1)).current;
+  useEffect(() => { fade.setValue(0); Animated.timing(fade, { toValue: 1, duration: 240, useNativeDriver: true }).start(); }, [tab]);
   useEffect(() => {
     const a = Keyboard.addListener('keyboardDidShow', () => setKb(true)), b = Keyboard.addListener('keyboardDidHide', () => setKb(false));
     return () => { a.remove(); b.remove(); };
@@ -879,24 +968,27 @@ export default function App() {
   }); };
   const pool = poolOf(cat, S);
   const cur = CATS.find((c) => c.k === cat);
+  const main = TABS.some((x) => x[0] === tab);
+  const goTab = (k, t2) => { setCat(k); setTab(t2); };
   return (
     <Ctx.Provider value={{ st, S, setS, toggle, rate, addXp, buzz, openWord: setMw }}>
       <SafeAreaView style={st.root}>
-        <StatusBar barStyle="light-content" backgroundColor={t.head} />
-        <View style={st.head}><Text style={st.title}>יידיש אָפליין</Text><Text style={st.credit}>בשיתוף: יהודי לא פשוט @ מתמחים טופ</Text>{tab !== 'home' && tab !== 'more' && tab !== 'search' && tab !== 'stats' && <Text style={st.headSub}>{cur.i} {cur.n} · {pool.length} מילים</Text>}</View>
-        <View style={{ flex: 1 }}>
-          {tab === 'home' && <Home pick={(k) => { setCat(k); setTab('cards'); }} go={(k, t2) => { setCat(k); setTab(t2); }} />}
+        <StatusBar translucent backgroundColor="transparent" barStyle={tab === 'home' || dark ? 'light-content' : 'dark-content'} />
+        {!main && <SubBar title={SUBT[tab]} sub={tab !== 'more' ? `${cur.i} ${cur.n} · ${pool.length} מילים` : ''} onBack={() => setTab('home')} />}
+        <Animated.View style={{ flex: 1, opacity: fade, transform: [{ translateY: fade.interpolate({ inputRange: [0, 1], outputRange: [14, 0] }) }] }}>
+          {tab === 'home' && <Home cat={cat} setCat={setCat} go={goTab} />}
           {tab === 'cards' && <Cards key={cat + '|' + (S.lv || 0)} pool={pool} />}
           {tab === 'quiz' && <Quiz key={cat + '|' + (S.lv || 0)} pool={pool} />}
           {tab === 'match' && <Match key={cat + '|' + (S.lv || 0)} pool={pool} />}
           {tab === 'search' && <Search />}
-          {tab === 'stats' && <Stats go={(k, t2) => { setCat(k); setTab(t2); }} />}
+          {tab === 'favs' && <Favs go={goTab} />}
+          {tab === 'stats' && <View style={{ flex: 1 }}><TabHeader title="התקדמות" /><View style={{ flex: 1 }}><Stats go={goTab} /></View></View>}
           {tab === 'more' && <More />}
-        </View>
-        {!kb && <View style={st.tabs}>
+        </Animated.View>
+        {!kb && main && <View style={st.tabs}>
           {TABS.map(([k, i, n]) => (
-            <TouchableOpacity key={k} style={[st.tab, tab === k && st.tabPill]} onPress={() => setTab(k)}>
-              <Text style={[st.tabI, tab !== k && { opacity: 0.5 }]}>{i}</Text>
+            <TouchableOpacity key={k} style={st.tab} onPress={() => setTab(k)}>
+              <View style={[st.tabInd, tab === k && st.tabPill]}><Text style={[st.tabI, tab !== k && { opacity: 0.55 }]}>{i}</Text></View>
               <Text style={[st.tabT, tab === k && st.tabOn]} numberOfLines={1} adjustsFontSizeToFit>{n}</Text>
             </TouchableOpacity>
           ))}

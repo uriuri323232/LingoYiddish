@@ -2,7 +2,7 @@
   "expo": {
     "name": "יידיש אָפליין",
     "slug": "yiddish-offline",
-    "version": "3.1.0",
+    "version": "3.2.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "splash": {
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.example.yiddishoffline",
-      "versionCode": 7,
+      "versionCode": 8,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "monochromeImage": "./assets/adaptive-mono.png",
